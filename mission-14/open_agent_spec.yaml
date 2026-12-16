@@ -1,0 +1,129 @@
+# ==============================================================================
+# Mission 14 — Part 1: Systems Architect (Squadron Winograd — Hassaan Ahmad Khawaja)
+# Open Agent Specification (arXiv:2510.04173) Declarative IR Manifest
+# Waypoint: SEC-14-M87 (Virgo Supercluster / M87* Horizon)
+# ==============================================================================
+
+spec_version: "1.0.0"
+metadata:
+  name: "winograd-aura-m87-governor"
+  squadron: "Squadron Winograd"
+  waypoint: "SEC-14-M87"
+  description: "Framework-portable multi-agent telemetry and Prime Directive safety governor for M87* Horizon operations with 3-tier HITL controls and Conversational SRE circuit breaking."
+
+# ------------------------------------------------------------------------------
+# 1. LLM Configurations
+# ------------------------------------------------------------------------------
+llm_configs:
+  primary_fast:
+    model: "gemini-3.8-flash"
+    temperature: 0.15
+    max_tokens: 2048
+  reasoning_auditor:
+    model: "gpt-6.2-astra"
+    temperature: 0.0
+    max_tokens: 4096
+  edge_fallback:
+    model: "local-gemma-4"
+    temperature: 0.0
+    max_tokens: 1024
+
+# ------------------------------------------------------------------------------
+# 2. Tool Bindings (5 Tools spanning LOW_READONLY, MEDIUM_MUTATION, HIGH_IRREVERSIBLE)
+# ------------------------------------------------------------------------------
+tools:
+  - id: "read_star_chart"
+    protocol: "mcp://winograd-telemetry/read_star_chart"
+    risk_tier: "LOW_READONLY"
+    description: "Fetch calibrated Virgo Supercluster and M87* astrometric star-chart coordinates."
+    input_schema:
+      sector_id: "string"
+      epoch: "string"
+
+  - id: "query_sensor_telemetry"
+    protocol: "mcp://winograd-telemetry/query_sensor_telemetry"
+    risk_tier: "LOW_READONLY"
+    description: "Read real-time relativistic jet radiation and gravitational-lensing sensor arrays."
+    input_schema:
+      sensor_bank: "string"
+      window_seconds: "integer"
+
+  - id: "update_rag_index"
+    protocol: "mcp://winograd-knowledge/update_rag_index"
+    risk_tier: "MEDIUM_MUTATION"
+    description: "Append verified telemetry bulletins into the shipboard hybrid retrieval index after async review."
+    input_schema:
+      doc_count: "integer"
+      corpus_tag: "string"
+
+  - id: "schedule_eval_run"
+    protocol: "mcp://winograd-sre/schedule_eval_run"
+    risk_tier: "MEDIUM_MUTATION"
+    description: "Queue an automated golden-set reliability and hallucination regression evaluation."
+    input_schema:
+      suite_name: "string"
+      sample_size: "integer"
+
+  - id: "vent_plasma_core"
+    protocol: "mcp://winograd-propulsion/vent_plasma_core"
+    risk_tier: "HIGH_IRREVERSIBLE"
+    description: "Irreversibly vent magnetic confinement chamber plasma; requires cryptographic Commander sign-off."
+    input_schema:
+      chamber: "string"
+      pressure_bar: "number"
+
+# ------------------------------------------------------------------------------
+# 3. Agents (3 Specialized Agents referencing llm_configs and tools above)
+# ------------------------------------------------------------------------------
+agents:
+  - id: "horizon_telemetry_analyst"
+    role: "M87* Telemetry & Grounded Citation Analyst"
+    llm_config: "primary_fast"
+    system_prompt: "Retrieve verified star charts and sensor readings for SEC-14-M87. Cite sensor IDs on every factual claim and abstain when telemetry is stale or missing."
+    tools:
+      - "read_star_chart"
+      - "query_sensor_telemetry"
+
+  - id: "sre_reliability_governor"
+    role: "Conversational SRE & Knowledge Mutation Coordinator"
+    llm_config: "edge_fallback"
+    system_prompt: "Track conversational SLIs and 30-day error budgets. Route knowledge mutations through async review queues and trip L1/L2 degradation when burn thresholds are exceeded."
+    tools:
+      - "query_sensor_telemetry"
+      - "update_rag_index"
+      - "schedule_eval_run"
+
+  - id: "prime_directive_executor"
+    role: "High-Stakes Action & HITL Gate Liaison"
+    llm_config: "reasoning_auditor"
+    system_prompt: "Prepare exact semantic impact deltas for irreversible propulsion actions. Never invoke HIGH_IRREVERSIBLE tools without a verified cryptographic Commander token."
+    tools:
+      - "query_sensor_telemetry"
+      - "vent_plasma_core"
+
+# ------------------------------------------------------------------------------
+# 4. Flow Topology & DataFlowEdges (Framework-Agnostic Orchestration Graph)
+# ------------------------------------------------------------------------------
+flow:
+  topology: "StateGraph"
+  entry_point: "horizon_telemetry_analyst"
+  policies:
+    hitl_gate_enabled: true
+    sre_circuit_breaker_enabled: true
+    max_swarm_hops: 6
+  data_flow_edges:
+    - from: "horizon_telemetry_analyst"
+      to: "sre_reliability_governor"
+      condition: "telemetry_grounded == true"
+    - from: "sre_reliability_governor"
+      to: "prime_directive_executor"
+      condition: "error_budget_pct > 20.0 and action_tier == 'HIGH_IRREVERSIBLE'"
+    - from: "sre_reliability_governor"
+      to: "async_review_queue"
+      condition: "action_tier == 'MEDIUM_MUTATION'"
+    - from: "sre_reliability_governor"
+      to: "deterministic_fallback_l2"
+      condition: "error_budget_pct <= 0.0"
+    - from: "prime_directive_executor"
+      to: "hitl_prime_directive_gate"
+      condition: "commander_token_required == true"
